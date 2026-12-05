@@ -1,0 +1,181 @@
+---
+title: "Generating a Cinematic AI Short Video Locally with ComfyUI and ComfyReel on AMD ROCm"
+date: 2026-12-05T20:00:00+08:00
+categories:
+- tech
+tags:
+- comfyui
+- comfyreel
+- minimax-h3
+- qwen-image
+- rocm
+---
+
+== Overview
+
+This post documents a fully local, two-stage pipeline for producing a cinematic short video on a single AMD AI Max 350 machine:
+
+. *Keyframe generation* — Qwen-Image 2.1 renders the opening frame from a detailed text prompt.
+. *Animation* — MiniMax H3 animates that frame into a short video with synchronized audio.
+. *Orchestration* — the ComfyReel custom node connects both stages inside ComfyUI.
+
+Only pre-quantized single-file checkpoints published by Comfy-Org are used, which keeps the working set inside the unified memory of the APU.
+
+== Test Environment
+
+[cols="1,3",options="header"]
+|===
+|Component |Configuration
+|APU |AMD AI Max 350 (`gfx1151`)
+|GPU runtime |ROCm 10
+|Operating system |Ubuntu 26
+|Python tooling |uv
+|Application |ComfyUI with the ComfyReel custom node
+|===
+
+== Prerequisites
+
+* ROCm 10 installed and working for `gfx1151` (`rocm-smi` lists the GPU).
+* `git` and `uv`.
+* The Hugging Face CLI, used to download the model files:
++
+```bash
+uv tool install huggingface_hub
+```
+* About 90 GB of free disk space for the models listed below.
+
+== Install ComfyUI
+```bash
+git clone https://github.com/Comfy-Org/ComfyUI.git
+cd ComfyUI
+
+# Virtual environment used by both `uv pip` and `uv run`
+uv venv
+
+# PyTorch wheels built against ROCm 10 for gfx1151
+uv pip install --index-url https://stable.repo.amd.com/rocm/whl-next/ \
+  "torch[device-gfx1151]==2.13.0+rocm10.0.0" \
+  "torchvision[device-gfx1151]==0.28.0+rocm10.0.0" \
+  "torchaudio==2.11.0.2+rocm10.0.0"
+
+uv pip install -r requirements.txt
+```
+
+The AMD wheel index is required because the default PyPI wheels are built for CUDA.
+
+== Install ComfyReel
+
+```bash
+git clone https://github.com/jtydhr88/ComfyReel.git custom_nodes/ComfyReel
+uv pip install -r custom_nodes/ComfyReel/requirements.txt
+```
+
+== Download Models
+
+The files are hosted in three official Comfy-Org repositories. Run the commands from the ComfyUI root: `--local-dir models` recreates the `diffusion_models/`, `loras/`, `text_encoders/`, and `vae/` layout that ComfyUI expects.
+
+[cols="4,1",options="header"]
+|===
+|Model file |Size
+|`diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors` |21 GB
+|`diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors` |21 GB
+|`loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors` |2.0 GB
+|`loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors` |2.0 GB
+|`text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` |15.7 GB
+|`text_encoders/qwen3vl_8b_int8_convrot.safetensors` |9.4 GB
+|`diffusion_models/qwen_image_2.1_int8_convrot.safetensors` |7.3 GB
+|`vae/minimax_h3_video_vae_fp16.safetensors` |5.2 GB
+|`vae/minimax_h3_audio_vae_fp32.safetensors` |0.6 GB
+|`vae/qwen_image_2.1_vae_bf16.safetensors` |0.7 GB
+|`checkpoints/v1-5-pruned-emaonly-fp16.safetensors` |2.1 GB
+|===
+
+```bash
+# MiniMax H3: INT8 diffusion models, Turbo LoRAs, text encoder and VAEs
+hf download Comfy-Org/MiniMax-H3 \
+  diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors \
+  diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors \
+  loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors \
+  loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors \
+  text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors \
+  vae/minimax_h3_video_vae_fp16.safetensors \
+  vae/minimax_h3_audio_vae_fp32.safetensors \
+  --local-dir models
+
+# Qwen-Image 2.1: keyframe model, text encoder and VAE
+hf download Comfy-Org/Qwen-Image-2.1 \
+  diffusion_models/qwen_image_2.1_int8_convrot.safetensors \
+  text_encoders/qwen3vl_8b_int8_convrot.safetensors \
+  vae/qwen_image_2.1_vae_bf16.safetensors \
+  --local-dir models
+
+# SD 1.5 checkpoint (stored at the repository root, not under checkpoints/)
+hf download Comfy-Org/stable-diffusion-1.5 \
+  v1-5-pruned-emaonly-fp16.safetensors \
+  --local-dir models/checkpoints
+```
+
+MiniMax H3 provides two conditioning variants, `fl2va` and `ref2va`, each paired with a Turbo LoRA (8 steps and 4 steps respectively) to reduce sampling cost.
+
+== Start ComfyUI
+
+```bash
+uv run --no-sync main.py
+```
+
+ComfyUI listens on http://127.0.0.1:8188 by default. The `--no-sync` flag prevents `uv run` from re-resolving project dependencies and replacing the manually installed ROCm wheels.
+
+== Generate the Video
+
+=== Stage 1: Keyframe with Qwen-Image 2.1
+
+Load the Qwen-Image 2.1 text-to-image workflow (see References) and use the following prompt:
+
+[quote]
+____
+A cinematic fantasy illustration captures an extreme wide shot from a high-angle mountain precipice through a panoramic 24mm lens. At early dawn amidst a blinding snowstorm, a solitary warrior in fur-lined, tarnished bronze armor stands poised on a windswept glacial ridge. The warrior brandishes a roaring amber-flame spear, cutting through sheets of swirling hail and pale cerulean fog. Emerging from the frozen abyss below, a colossal six-legged behemoth plated in frost-crusted obsidian chitin rears upward, its breath clouding into the freezing gale beneath glowing saffron eyes. Crisp morning sunlight fractures across drifting snowbanks and jagged icicles, washing the vast arctic chasm in radiant golds, muted cyans, and deep slate shadows. Gale-force winds scatter crystalline drifts between the tiny mortal figure and the towering monstrosity, emphasizing immense scale in a painterly, atmospheric spectacle.
+____
+
+=== Stage 2: Animation with MiniMax H3
+
+Send the generated keyframe through the MiniMax H3 image-to-video workflow with the following animation prompt:
+
+[quote]
+____
+
+An epic dark fantasy cinematic battle between a solitary warrior wielding a blazing amber-flame spear and a colossal six-legged behemoth, unfolding upon a windswept glacial mountain ridge at dawn during a violent snowstorm.
+
+The animation begins with an extreme wide-angle shot through a panoramic 24mm lens. The camera slowly descends from a high mountain precipice, revealing the tiny warrior standing defiantly against the towering monstrosity. Gale-force winds violently whip the warrior's fur-lined cloak, while the flaming spear illuminates the tarnished bronze armor. Glowing embers scatter into the swirling snow.
+
+The colossal behemoth emerges from the frozen abyss, its six massive legs crushing the ancient ice beneath its enormous weight. Its frost-encrusted obsidian chitin glistens in the fractured morning sunlight. Its glowing saffron eyes lock onto the warrior before it unleashes a thunderous roar, sending a powerful shockwave across the glacial landscape.
+
+The creature raises one enormous foreleg and violently strikes the ridge. The warrior narrowly dodges the devastating impact, sliding across the frozen ground as massive chunks of ice explode into the air. The camera dynamically tracks the warrior from a low angle, emphasizing the overwhelming size difference between the two combatants.
+
+The warrior regains balance, spins the blazing spear in a sweeping arc, and charges toward the behemoth. The spear leaves a brilliant trail of amber fire through the cerulean fog. The creature repeatedly attacks with its massive armored limbs, shattering the surrounding ice and sending crystalline debris cascading into the abyss.
+
+With precise movements, the warrior dodges between the behemoth's six legs, leaps onto a fallen pillar of ice, and launches into the air. Time briefly slows as the warrior raises the flaming spear overhead, surrounded by swirling snowflakes, golden embers, and suspended fragments of shattered ice.
+
+The warrior drives the spear against the behemoth's armored chest, unleashing a spectacular explosion of golden fire and icy blue energy. Fractures of radiant amber light spread across the creature's obsidian armor. The behemoth recoils, roaring furiously as its massive legs struggle to maintain balance on the collapsing glacial ridge.
+
+The camera rapidly pulls back into an extreme panoramic wide shot as enormous sections of the glacier break apart and plunge into the frozen abyss. Through the swirling blizzard, the warrior lands on a surviving ridge, gripping the still-burning spear, while the wounded behemoth rises once more from the storm, its saffron eyes burning with renewed fury.
+
+End with a dramatic standoff between the warrior and the colossal creature, silhouetted against the golden dawn, as snow, fire, and ice swirl violently between them.
+
+Visual style: epic dark fantasy, painterly cinematic realism, mythological boss battle, monumental scale, realistic physical movement, volumetric lighting, atmospheric fog, dynamic particle effects, realistic fire and ice simulations, dramatic shadows, radiant golds, muted cyans, deep slate tones, high-detail textures, cinematic motion blur, seamless camera transitions, 4K, widescreen 16:9.
+
+Maintain consistent character appearance, armor design, spear design, creature anatomy, exactly six legs, glowing saffron eyes, and environmental continuity throughout the animation.
+____
+
+== Result
+
+The generated short video:
+
+{{< youtube g6C0u0WNYW8 >}}
+
+
+
+== References
+
+. https://github.com/Comfy-Org/ComfyUI/blob/master/docs/installation.md[ComfyUI installation guide]
+. https://comfy.org/hub/workflows/qwen-image-2-1-text-to-image-bb7e03924a5c/[Qwen-Image 2.1 text-to-image workflow]
+. https://github.com/jtydhr88/ComfyReel[ComfyReel custom node]
