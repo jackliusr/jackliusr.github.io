@@ -26,7 +26,7 @@ Only pre-quantized single-file checkpoints published by Comfy-Org are used, whic
 [cols="1,3",options="header"]
 |===
 |Component |Configuration
-|APU |AMD AI Max 350 (`gfx1151`)
+|APU |AMD AI Max 395 (`gfx1151`)
 |GPU runtime |ROCm 10
 |Operating system |Ubuntu 26
 |Python tooling |uv
