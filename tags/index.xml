@@ -6,7 +6,52 @@
     <description>Recent content in Tags on My learning and diary</description>
     <generator>Hugo -- gohugo.io</generator>
     <language>en-us</language>
-    <lastBuildDate>Sat, 10 Oct 2026 23:00:00 +0800</lastBuildDate><atom:link href="https://jackliusr.github.io/tags/index.xml" rel="self" type="application/rss+xml" />
+    <lastBuildDate>Sat, 05 Dec 2026 20:00:00 +0800</lastBuildDate><atom:link href="https://jackliusr.github.io/tags/index.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>comfyreel</title>
+      <link>https://jackliusr.github.io/tags/comfyreel/</link>
+      <pubDate>Sat, 05 Dec 2026 20:00:00 +0800</pubDate>
+      
+      <guid>https://jackliusr.github.io/tags/comfyreel/</guid>
+      <description></description>
+    </item>
+    
+    <item>
+      <title>ComfyUI</title>
+      <link>https://jackliusr.github.io/tags/comfyui/</link>
+      <pubDate>Sat, 05 Dec 2026 20:00:00 +0800</pubDate>
+      
+      <guid>https://jackliusr.github.io/tags/comfyui/</guid>
+      <description></description>
+    </item>
+    
+    <item>
+      <title>minimax-h3</title>
+      <link>https://jackliusr.github.io/tags/minimax-h3/</link>
+      <pubDate>Sat, 05 Dec 2026 20:00:00 +0800</pubDate>
+      
+      <guid>https://jackliusr.github.io/tags/minimax-h3/</guid>
+      <description></description>
+    </item>
+    
+    <item>
+      <title>qwen-image</title>
+      <link>https://jackliusr.github.io/tags/qwen-image/</link>
+      <pubDate>Sat, 05 Dec 2026 20:00:00 +0800</pubDate>
+      
+      <guid>https://jackliusr.github.io/tags/qwen-image/</guid>
+      <description></description>
+    </item>
+    
+    <item>
+      <title>ROCm</title>
+      <link>https://jackliusr.github.io/tags/rocm/</link>
+      <pubDate>Sat, 05 Dec 2026 20:00:00 +0800</pubDate>
+      
+      <guid>https://jackliusr.github.io/tags/rocm/</guid>
+      <description></description>
+    </item>
+    
     <item>
       <title>cordis</title>
       <link>https://jackliusr.github.io/tags/cordis/</link>
@@ -548,29 +593,11 @@
     </item>
     
     <item>
-      <title>ComfyUI</title>
-      <link>https://jackliusr.github.io/tags/comfyui/</link>
-      <pubDate>Mon, 18 May 2026 06:00:00 +0800</pubDate>
-      
-      <guid>https://jackliusr.github.io/tags/comfyui/</guid>
-      <description></description>
-    </item>
-    
-    <item>
       <title>PyTorch</title>
       <link>https://jackliusr.github.io/tags/pytorch/</link>
       <pubDate>Mon, 18 May 2026 06:00:00 +0800</pubDate>
       
       <guid>https://jackliusr.github.io/tags/pytorch/</guid>
-      <description></description>
-    </item>
-    
-    <item>
-      <title>ROCm</title>
-      <link>https://jackliusr.github.io/tags/rocm/</link>
-      <pubDate>Mon, 18 May 2026 06:00:00 +0800</pubDate>
-      
-      <guid>https://jackliusr.github.io/tags/rocm/</guid>
       <description></description>
     </item>
     
